@@ -8,7 +8,7 @@ async function bootstrap() {
   console.log('✅ Database connected');
 
   const { PORT } = getEnv();
-  const server = app.listen(PORT, () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 ParkFlow API running on port ${PORT} [${process.env.NODE_ENV}]`);
   });
 

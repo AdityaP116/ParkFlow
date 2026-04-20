@@ -1,38 +1,28 @@
-# ─── Stage 1: Builder ────────────────────────────────────────────────────────
-# Install ALL deps (including devDeps like prisma CLI) so we can generate client
-FROM node:20-alpine AS builder
-WORKDIR /app
-
-COPY package*.json ./
-# Install everything (dev + prod) for the build stage
-RUN npm ci
-
-# Copy prisma schema and generate the client
-COPY prisma ./prisma
-RUN npx prisma generate
-
-# ─── Stage 2: Production ─────────────────────────────────────────────────────
-# Strip devDeps — copy only what's needed to run
+# ─── Stage 1: Production ─────────────────────────────────────────────────────
 FROM node:20-alpine AS production
 WORKDIR /app
 
+# Install openssl for Prisma engines on Alpine, and dos2unix for entrypoint scripts
+RUN apk add --no-cache openssl dos2unix
+
 # Install only production dependencies
 COPY package*.json ./
-RUN npm ci --only=production
 
-# Copy generated Prisma client from builder stage
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client
-
-# Copy prisma schema (needed at runtime for migrate deploy)
+# Copy prisma schema so postinstall scripts and generate can find it
 COPY prisma ./prisma
+
+# Install dependencies (since prisma is in dependencies, this includes it)
+RUN npm ci --omit=dev
+
+# Explicitly generate Prisma client
+RUN npx prisma generate
 
 # Copy application source
 COPY src ./src
 
-# Copy entrypoint script
+# Copy entrypoint script and fix typical windows line ending issues
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
-RUN chmod +x ./docker-entrypoint.sh
+RUN dos2unix ./docker-entrypoint.sh && chmod +x ./docker-entrypoint.sh
 
 # Cloud Run sets PORT automatically — default 3000
 EXPOSE 3000
