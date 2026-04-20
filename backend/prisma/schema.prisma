@@ -1,0 +1,119 @@
+// ParkFlow Prisma Schema
+// All timestamps stored in UTC. Sensitive fields encrypted at application layer.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Users
+// ──────────────────────────────────────────────────────────────────────────────
+model User {
+  id           String   @id @default(uuid())
+  /// AES-256-GCM ciphertext of the phone number (base64-encoded)
+  phone        String   @unique
+  /// HMAC-SHA256 fingerprint for fast lookup (hex)
+  phoneHmac    String   @unique
+  passwordHash String
+  isVerified   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vehicles Vehicle[]
+  sessions ParkingSession[]
+  otps     OtpCode[]
+  tokens   RefreshToken[]
+
+  @@map("users")
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Vehicles
+// ──────────────────────────────────────────────────────────────────────────────
+model Vehicle {
+  id                String   @id @default(uuid())
+  userId            String
+  /// AES-256-GCM ciphertext of the vehicle number
+  vehicleNumber     String
+  /// HMAC-SHA256 fingerprint for uniqueness checks
+  vehicleNumberHmac String   @unique
+  /// Optional owner name — store as-is (not sensitive by default)
+  ownerName         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions ParkingSession[]
+
+  @@index([userId])
+  @@map("vehicles")
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Parking Sessions
+// ──────────────────────────────────────────────────────────────────────────────
+model ParkingSession {
+  id        String        @id @default(uuid())
+  userId    String
+  vehicleId String
+  /// Server-generated UTC timestamp — never accepted from client
+  entryTime DateTime      @default(now())
+  /// Nullable until session ends; must be > entryTime (enforced in app layer)
+  exitTime  DateTime?
+  status    SessionStatus @default(ACTIVE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([vehicleId, status])
+  @@map("parking_sessions")
+}
+
+enum SessionStatus {
+  ACTIVE
+  COMPLETED
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// OTP Codes (short-lived)
+// ──────────────────────────────────────────────────────────────────────────────
+model OtpCode {
+  id        String   @id @default(uuid())
+  userId    String
+  /// bcrypt hash of the OTP digit string
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("otp_codes")
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Refresh Tokens (token rotation)
+// ──────────────────────────────────────────────────────────────────────────────
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  /// SHA-256 hash of the raw token string
+  tokenHash String   @unique
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}

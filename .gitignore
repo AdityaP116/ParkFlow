@@ -1,0 +1,14 @@
+node_modules/
+.env
+*.log
+dist/
+build/
+.DS_Store
+
+# Prisma
+prisma/migrations/dev/
+
+# Mobile
+mobile/.expo/
+mobile/android/
+mobile/ios/
